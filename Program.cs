@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using GeoConvert;
 using Geohash;
@@ -28,12 +29,15 @@ try
             continue;
         }
 
+        var stopwatch = Stopwatch.StartNew();
         var country = countries.Find(latitude, longitude).FirstOrDefault();
         if (country is null)
         {
+            stopwatch.Stop();
             Console.WriteLine("Country: not found");
             Console.WriteLine("Regions: not found");
-            Console.WriteLine("Nearest city within 10 km: not found");
+            Console.WriteLine("Nearest city: not found");
+            PrintElapsed(stopwatch);
             continue;
         }
 
@@ -49,7 +53,6 @@ try
         var city = world.Cities
             .Where(feature => feature.Geometry is GeoConvert.Point && Text(feature, "name").Length > 0)
             .Select(feature => (Feature: feature, Distance: Distance(latitude, longitude, ((GeoConvert.Point)feature.Geometry!).Coordinate)))
-            .Where(candidate => candidate.Distance <= 10)
             .OrderBy(candidate => candidate.Distance)
             .FirstOrDefault(candidate =>
             {
@@ -57,6 +60,10 @@ try
                 return countries.Find(point.Y, point.X).Contains(country) &&
                        (region is null || regions.Find(point.Y, point.X).Contains(region));
             });
+        var direction = city.Feature is null
+            ? ""
+            : CompassDirection(((GeoConvert.Point)city.Feature.Geometry!).Coordinate, latitude, longitude);
+        stopwatch.Stop();
 
         Console.WriteLine($"Country: {Text(country, "name")}");
         if (matches.Count == 0)
@@ -68,8 +75,9 @@ try
                 Console.WriteLine($"  Admin level {match.Level?.ToString(CultureInfo.InvariantCulture) ?? "unknown"}: {Text(match.Feature, "name")}");
         }
         Console.WriteLine(city.Feature is null
-            ? "Nearest city within 10 km: not found"
-            : $"Nearest city within 10 km: {Text(city.Feature, "name")} ({city.Distance:F1} km)");
+            ? "Nearest city: not found"
+            : $"Nearest city: {Text(city.Feature, "name")} ({city.Distance:F1} km {direction} of city)");
+        PrintElapsed(stopwatch);
     }
 
     return 0;
@@ -82,6 +90,23 @@ catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or M
 
 static string Text(Feature feature, string key) =>
     feature.Properties.TryGetValue(key, out var value) ? value?.ToString() ?? "" : "";
+
+static void PrintElapsed(Stopwatch stopwatch) =>
+    Console.WriteLine($"Lookup time: {stopwatch.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms");
+
+// Initial great-circle bearing from the city to the location, as one of 8 compass points.
+static string CompassDirection(Position from, double latitude, double longitude)
+{
+    const double radians = Math.PI / 180;
+    var lat1 = from.Y * radians;
+    var lat2 = latitude * radians;
+    var dLon = (longitude - from.X) * radians;
+    var bearing = Math.Atan2(
+        Math.Sin(dLon) * Math.Cos(lat2),
+        Math.Cos(lat1) * Math.Sin(lat2) - Math.Sin(lat1) * Math.Cos(lat2) * Math.Cos(dLon)) / radians;
+    string[] points = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    return points[(int)Math.Round((bearing + 360) % 360 / 45) % 8];
+}
 
 static int? AdminLevel(Feature feature) =>
     int.TryParse(Text(feature, "admin_level"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var level)
