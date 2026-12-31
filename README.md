@@ -23,10 +23,13 @@ more local boundary, but level descriptions vary by country; the bundled
 regions can also overlap or omit administrative levels.
 
 MapBundle's cities layer contains named city/town points, not city boundary
-polygons; the CLI reports the nearest such point within 10 km that also lies
-in the same country and the highest-level matching region. Otherwise, it
-reports no nearby city. The dataset is offline and is copied alongside the
-built app.
+polygons; the CLI reports the nearest such point, at any distance, that also
+lies in the same country and the highest-level matching region. Otherwise, it
+reports no city. The distance is followed by the compass direction (N, NE, E,
+SE, S, SW, W or NW) from the city to the entered coordinate; for example,
+`2.4 km SW of city` means the coordinate is south-west of the city. The time
+taken by each lookup is also shown. The dataset is offline and is copied
+alongside the built app.
 
 ## Data attribution and package exemption
 
