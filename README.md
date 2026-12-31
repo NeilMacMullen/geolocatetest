@@ -7,11 +7,14 @@ and [geohash-dotnet](https://github.com/Postlagerkarte/geohash-dotnet).
 ## Run
 
 ```sh
-dotnet run -- 51.5074 -0.1278
+dotnet run
 ```
 
-Pass latitude followed by longitude, in decimal degrees. Coordinates must be
-within latitude `-90..90` and longitude `-180..180`.
+At each prompt, enter latitude followed by longitude in decimal degrees,
+separated by a space or comma (for example, `51.5074 -0.1278` or
+`51.5074, -0.1278`). Coordinates must be within latitude `-90..90` and
+longitude `-180..180`. Invalid input is rejected and the prompt is repeated.
+End input with Ctrl+D (Ctrl+Z then Enter on Windows).
 
 The output includes the containing country and, when available, the
 state/province. MapBundle's cities layer contains named city/town points, not
