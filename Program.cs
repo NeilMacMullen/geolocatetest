@@ -32,7 +32,7 @@ try
         if (country is null)
         {
             Console.WriteLine("Country: not found");
-            Console.WriteLine("Region: not found");
+            Console.WriteLine("Regions: not found");
             Console.WriteLine("Nearest city within 10 km: not found");
             continue;
         }
@@ -40,7 +40,12 @@ try
         var countryCode = Text(country, "iso1");
         var regions = new ZoneIndex<Feature>(Polygons(world.StatesProvinces.Where(feature =>
             Text(feature, "iso2").StartsWith(countryCode + "-", StringComparison.OrdinalIgnoreCase))));
-        var region = regions.Find(latitude, longitude).FirstOrDefault();
+        var matches = regions.Find(latitude, longitude)
+            .Distinct()
+            .Select(feature => (Feature: feature, Level: AdminLevel(feature)))
+            .OrderByDescending(match => match.Level)
+            .ToList();
+        var region = matches.FirstOrDefault().Feature;
         var city = world.Cities
             .Where(feature => feature.Geometry is GeoConvert.Point && Text(feature, "name").Length > 0)
             .Select(feature => (Feature: feature, Distance: Distance(latitude, longitude, ((GeoConvert.Point)feature.Geometry!).Coordinate)))
@@ -54,7 +59,14 @@ try
             });
 
         Console.WriteLine($"Country: {Text(country, "name")}");
-        Console.WriteLine($"Region: {(region is null ? "not found" : Text(region, "name"))}");
+        if (matches.Count == 0)
+            Console.WriteLine("Regions: not found");
+        else
+        {
+            Console.WriteLine("Regions (most specific first):");
+            foreach (var match in matches)
+                Console.WriteLine($"  Admin level {match.Level?.ToString(CultureInfo.InvariantCulture) ?? "unknown"}: {Text(match.Feature, "name")}");
+        }
         Console.WriteLine(city.Feature is null
             ? "Nearest city within 10 km: not found"
             : $"Nearest city within 10 km: {Text(city.Feature, "name")} ({city.Distance:F1} km)");
@@ -70,6 +82,11 @@ catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or M
 
 static string Text(Feature feature, string key) =>
     feature.Properties.TryGetValue(key, out var value) ? value?.ToString() ?? "" : "";
+
+static int? AdminLevel(Feature feature) =>
+    int.TryParse(Text(feature, "admin_level"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var level)
+        ? level
+        : null;
 
 static IEnumerable<(Feature, GeoPolygon)> Polygons(IEnumerable<Feature> features)
 {
