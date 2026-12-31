@@ -23,7 +23,7 @@ more local boundary, but level descriptions vary by country; the bundled
 regions can also overlap or omit administrative levels.
 
 MapBundle's cities layer contains named city/town points, not city boundary
-polygons; the CLI reports the nearest such point, at any distance, that also
+polygons; the CLI reports the nearest such point within 100 km that also
 lies in the same country and the highest-level matching region. Otherwise, it
 reports no city. The distance is followed by the compass direction (N, NE, E,
 SE, S, SW, W or NW) from the city to the entered coordinate; for example,
