@@ -4,10 +4,21 @@ using GeoConvert;
 using Geohash;
 using MapBundle;
 
+const double MaxCityDistanceKm = 100;
+const double EarthRadiusKm = 6371.0088;
+
 try
 {
     var world = Maps.Open().Load("World");
     var countries = new ZoneIndex<Feature>(Polygons(world.Borders));
+    // MapBundle re-reads a layer on every property access, so load each one only once.
+    var cities = world.Cities
+        .Where(feature => feature.Geometry is GeoConvert.Point && Text(feature, "name").Length > 0)
+        .ToList();
+    var statesProvinces = new Lazy<List<Feature>>(() => world.StatesProvinces.ToList());
+    // Built on first use for each country, then reused.
+    var regionCache = new Dictionary<string, ZoneIndex<Feature>>(StringComparer.OrdinalIgnoreCase);
+    var cityCache = new Dictionary<Feature, ZoneIndex<Feature>>();
 
     while (true)
     {
@@ -42,23 +53,34 @@ try
         }
 
         var countryCode = Text(country, "iso1");
-        var regions = new ZoneIndex<Feature>(Polygons(world.StatesProvinces.Where(feature =>
-            Text(feature, "iso2").StartsWith(countryCode + "-", StringComparison.OrdinalIgnoreCase))));
+        if (!regionCache.TryGetValue(countryCode, out var regions))
+        {
+            regions = new ZoneIndex<Feature>(Polygons(statesProvinces.Value.Where(feature =>
+                Text(feature, "iso2").StartsWith(countryCode + "-", StringComparison.OrdinalIgnoreCase))));
+            regionCache.Add(countryCode, regions);
+        }
         var matches = regions.Find(latitude, longitude)
             .Distinct()
             .Select(feature => (Feature: feature, Level: AdminLevel(feature)))
             .OrderByDescending(match => match.Level)
             .ToList();
         var region = matches.FirstOrDefault().Feature;
-        var city = world.Cities
-            .Where(feature => feature.Geometry is GeoConvert.Point && Text(feature, "name").Length > 0)
+        if (!cityCache.TryGetValue(country, out var nearbyCities))
+        {
+            nearbyCities = new ZoneIndex<Feature>(cities
+                .Select(feature => (Feature: feature, Point: ((GeoConvert.Point)feature.Geometry!).Coordinate))
+                .Where(entry => countries.Find(entry.Point.Y, entry.Point.X).Contains(country))
+                .Select(entry => (entry.Feature, Circle(entry.Point, MaxCityDistanceKm))));
+            cityCache.Add(country, nearbyCities);
+        }
+        var city = nearbyCities.Find(latitude, longitude)
             .Select(feature => (Feature: feature, Distance: Distance(latitude, longitude, ((GeoConvert.Point)feature.Geometry!).Coordinate)))
+            .Where(candidate => candidate.Distance <= MaxCityDistanceKm)
             .OrderBy(candidate => candidate.Distance)
             .FirstOrDefault(candidate =>
             {
                 var point = ((GeoConvert.Point)candidate.Feature.Geometry!).Coordinate;
-                return countries.Find(point.Y, point.X).Contains(country) &&
-                       (region is null || regions.Find(point.Y, point.X).Contains(region));
+                return region is null || regions.Find(point.Y, point.X).Contains(region);
             });
         var direction = city.Feature is null
             ? ""
@@ -142,5 +164,26 @@ static double Distance(double latitude, double longitude, Position point)
     var dLon = (point.X - longitude) * radians;
     var a = Math.Pow(Math.Sin(dLat / 2), 2) +
             Math.Cos(lat1) * Math.Cos(lat2) * Math.Pow(Math.Sin(dLon / 2), 2);
-    return 6371.0088 * 2 * Math.Asin(Math.Sqrt(Math.Clamp(a, 0, 1)));
+    return EarthRadiusKm * 2 * Math.Asin(Math.Sqrt(Math.Clamp(a, 0, 1)));
+}
+
+// Slightly larger than the true circle so the polygon's straight edges never cut inside it;
+// callers must still check the exact distance.
+static GeoPolygon Circle(Position centre, double radiusKm)
+{
+    const int vertices = 36;
+    const double radians = Math.PI / 180;
+    // Exactly at a pole every vertex would get the same longitude.
+    var lat = Math.Clamp(centre.Y, -89.999, 89.999) * radians;
+    var angle = radiusKm * 1.02 / EarthRadiusKm;
+    return new GeoPolygon(Enumerable.Range(0, vertices).Select(i =>
+    {
+        var bearing = i * 2 * Math.PI / vertices;
+        var lat2 = Math.Asin(Math.Sin(lat) * Math.Cos(angle) + Math.Cos(lat) * Math.Sin(angle) * Math.Cos(bearing));
+        var dLon = Math.Atan2(
+            Math.Sin(bearing) * Math.Sin(angle) * Math.Cos(lat),
+            Math.Cos(angle) - Math.Sin(lat) * Math.Sin(lat2));
+        var longitude = (centre.X + dLon / radians + 540) % 360 - 180;
+        return new GeoPoint(lat2 / radians, longitude);
+    }));
 }

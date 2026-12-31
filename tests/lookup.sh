@@ -7,13 +7,15 @@ output=$(printf '%s\n' \
     '53.379415269645555, -1.4706292237031975' \
     '52.19564565949154, 0.23763580630743866' \
     '0, -140' \
-    '57.5, -4.9' | dotnet run --no-build)
+    '57.5, -4.9' \
+    '72, -40' | dotnet run --no-build)
 
 for expected in \
     $'Country: United Kingdom\nRegions (most specific first):\n  Admin level 8: Sheffield\n  Admin level 4: England\n  Admin level 2: United Kingdom\nNearest city: Sheffield (2.4 km NE of city)\nLookup time: ' \
     $'Country: United Kingdom\nRegions (most specific first):\n  Admin level 6: Cambridgeshire\n  Admin level 4: England\n  Admin level 2: United Kingdom\nNearest city: Cambridge (8.3 km E of city)' \
     $'Country: not found\nRegions: not found\nNearest city: not found' \
-    $'Nearest city: Inverness (40.0 km W of city)'
+    $'Nearest city: Inverness (40.0 km W of city)' \
+    $'Admin level 7: Sermersooq\nNearest city: not found'
 do
     if [[ $output != *"$expected"* ]]; then
         printf 'Expected output not found:\n%s\n\nActual output:\n%s\n' "$expected" "$output" >&2
