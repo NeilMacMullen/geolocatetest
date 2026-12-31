@@ -8,6 +8,11 @@ try
 {
     var world = Maps.Open().Load("World");
     var countries = new ZoneIndex<Feature>(Polygons(world.Borders));
+    // MapBundle re-reads a layer on every property access, so load each one only once.
+    var cities = world.Cities
+        .Where(feature => feature.Geometry is GeoConvert.Point && Text(feature, "name").Length > 0)
+        .ToList();
+    var statesProvinces = new Lazy<List<Feature>>(() => world.StatesProvinces.ToList());
     // Built on first use for each country, then reused.
     var regionCache = new Dictionary<string, ZoneIndex<Feature>>(StringComparer.OrdinalIgnoreCase);
 
@@ -46,7 +51,7 @@ try
         var countryCode = Text(country, "iso1");
         if (!regionCache.TryGetValue(countryCode, out var regions))
         {
-            regions = new ZoneIndex<Feature>(Polygons(world.StatesProvinces.Where(feature =>
+            regions = new ZoneIndex<Feature>(Polygons(statesProvinces.Value.Where(feature =>
                 Text(feature, "iso2").StartsWith(countryCode + "-", StringComparison.OrdinalIgnoreCase))));
             regionCache.Add(countryCode, regions);
         }
@@ -56,8 +61,7 @@ try
             .OrderByDescending(match => match.Level)
             .ToList();
         var region = matches.FirstOrDefault().Feature;
-        var city = world.Cities
-            .Where(feature => feature.Geometry is GeoConvert.Point && Text(feature, "name").Length > 0)
+        var city = cities
             .Select(feature => (Feature: feature, Distance: Distance(latitude, longitude, ((GeoConvert.Point)feature.Geometry!).Coordinate)))
             .OrderBy(candidate => candidate.Distance)
             .FirstOrDefault(candidate =>
