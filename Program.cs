@@ -3,50 +3,63 @@ using GeoConvert;
 using Geohash;
 using MapBundle;
 
-if (args.Length != 2 ||
-    !double.TryParse(args[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude) ||
-    !double.TryParse(args[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude) ||
-    !double.IsFinite(latitude) || !double.IsFinite(longitude) ||
-    latitude is < -90 or > 90 || longitude is < -180 or > 180)
-{
-    Console.Error.WriteLine("Usage: Geolocate <latitude> <longitude> (decimal degrees; latitude -90..90, longitude -180..180)");
-    return 1;
-}
-
 try
 {
     var world = Maps.Open().Load("World");
     var countries = new ZoneIndex<Feature>(Polygons(world.Borders));
-    var country = countries.Find(latitude, longitude).FirstOrDefault();
-    if (country is null)
+
+    while (true)
     {
-        Console.WriteLine("Country: not found");
-        Console.WriteLine("Region: not found");
-        Console.WriteLine("Nearest city within 10 km: not found");
-        return 0;
+        Console.Write("Latitude, longitude: ");
+        var line = Console.ReadLine();
+        if (line is null)
+            break;
+
+        var coordinates = line.Contains(',')
+            ? line.Split(',', StringSplitOptions.TrimEntries)
+            : line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (coordinates.Length != 2 ||
+            !double.TryParse(coordinates[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude) ||
+            !double.TryParse(coordinates[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude) ||
+            !double.IsFinite(latitude) || !double.IsFinite(longitude) ||
+            latitude is < -90 or > 90 || longitude is < -180 or > 180)
+        {
+            Console.Error.WriteLine("Enter latitude and longitude in decimal degrees, separated by a space or comma (latitude -90..90, longitude -180..180).");
+            continue;
+        }
+
+        var country = countries.Find(latitude, longitude).FirstOrDefault();
+        if (country is null)
+        {
+            Console.WriteLine("Country: not found");
+            Console.WriteLine("Region: not found");
+            Console.WriteLine("Nearest city within 10 km: not found");
+            continue;
+        }
+
+        var countryCode = Text(country, "iso1");
+        var regions = new ZoneIndex<Feature>(Polygons(world.StatesProvinces.Where(feature =>
+            Text(feature, "iso2").StartsWith(countryCode + "-", StringComparison.OrdinalIgnoreCase))));
+        var region = regions.Find(latitude, longitude).FirstOrDefault();
+        var city = world.Cities
+            .Where(feature => feature.Geometry is GeoConvert.Point && Text(feature, "name").Length > 0)
+            .Select(feature => (Feature: feature, Distance: Distance(latitude, longitude, ((GeoConvert.Point)feature.Geometry!).Coordinate)))
+            .Where(candidate => candidate.Distance <= 10)
+            .OrderBy(candidate => candidate.Distance)
+            .FirstOrDefault(candidate =>
+            {
+                var point = ((GeoConvert.Point)candidate.Feature.Geometry!).Coordinate;
+                return countries.Find(point.Y, point.X).Contains(country) &&
+                       (region is null || regions.Find(point.Y, point.X).Contains(region));
+            });
+
+        Console.WriteLine($"Country: {Text(country, "name")}");
+        Console.WriteLine($"Region: {(region is null ? "not found" : Text(region, "name"))}");
+        Console.WriteLine(city.Feature is null
+            ? "Nearest city within 10 km: not found"
+            : $"Nearest city within 10 km: {Text(city.Feature, "name")} ({city.Distance:F1} km)");
     }
 
-    var countryCode = Text(country, "iso1");
-    var regions = new ZoneIndex<Feature>(Polygons(world.StatesProvinces.Where(feature =>
-        Text(feature, "iso2").StartsWith(countryCode + "-", StringComparison.OrdinalIgnoreCase))));
-    var region = regions.Find(latitude, longitude).FirstOrDefault();
-    var city = world.Cities
-        .Where(feature => feature.Geometry is GeoConvert.Point && Text(feature, "name").Length > 0)
-        .Select(feature => (Feature: feature, Distance: Distance(latitude, longitude, ((GeoConvert.Point)feature.Geometry!).Coordinate)))
-        .Where(candidate => candidate.Distance <= 10)
-        .OrderBy(candidate => candidate.Distance)
-        .FirstOrDefault(candidate =>
-        {
-            var point = ((GeoConvert.Point)candidate.Feature.Geometry!).Coordinate;
-            return countries.Find(point.Y, point.X).Contains(country) &&
-                   (region is null || regions.Find(point.Y, point.X).Contains(region));
-        });
-
-    Console.WriteLine($"Country: {Text(country, "name")}");
-    Console.WriteLine($"Region: {(region is null ? "not found" : Text(region, "name"))}");
-    Console.WriteLine(city.Feature is null
-        ? "Nearest city within 10 km: not found"
-        : $"Nearest city within 10 km: {Text(city.Feature, "name")} ({city.Distance:F1} km)");
     return 0;
 }
 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or MapBundleException or GeoConvertException or ArgumentException)
