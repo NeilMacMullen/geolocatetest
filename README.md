@@ -1,6 +1,6 @@
 # Geolocate
 
-A command-line tool that looks up the country and state/province containing a
+A command-line tool that looks up the country and administrative regions containing a
 coordinate using the offline [MapBundle World dataset](https://github.com/Papyrine/MapBundle)
 and [geohash-dotnet](https://github.com/Postlagerkarte/geohash-dotnet).
 
@@ -16,11 +16,17 @@ separated by a space or comma (for example, `51.5074 -0.1278` or
 longitude `-180..180`. Invalid input is rejected and the prompt is repeated.
 End input with Ctrl+D (Ctrl+Z then Enter on Windows).
 
-The output includes the containing country and, when available, the
-state/province. MapBundle's cities layer contains named city/town points, not
-city boundary polygons; the CLI reports the nearest such point within 10 km
-that also lies in the same country and region. Otherwise, it reports no nearby
-city. The dataset is offline and is copied alongside the built app.
+The output includes the containing country and all matching administrative
+regions available in the dataset, ordered by OpenStreetMap administrative level
+(highest first, with unknown levels last). A higher level generally means a
+more local boundary, but level descriptions vary by country; the bundled
+regions can also overlap or omit administrative levels.
+
+MapBundle's cities layer contains named city/town points, not city boundary
+polygons; the CLI reports the nearest such point within 10 km that also lies
+in the same country and the highest-level matching region. Otherwise, it
+reports no nearby city. The dataset is offline and is copied alongside the
+built app.
 
 ## Data attribution and package exemption
 
