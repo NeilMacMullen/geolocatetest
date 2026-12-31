@@ -8,6 +8,8 @@ try
 {
     var world = Maps.Open().Load("World");
     var countries = new ZoneIndex<Feature>(Polygons(world.Borders));
+    // Built on first use for each country, then reused.
+    var regionCache = new Dictionary<string, ZoneIndex<Feature>>(StringComparer.OrdinalIgnoreCase);
 
     while (true)
     {
@@ -42,8 +44,12 @@ try
         }
 
         var countryCode = Text(country, "iso1");
-        var regions = new ZoneIndex<Feature>(Polygons(world.StatesProvinces.Where(feature =>
-            Text(feature, "iso2").StartsWith(countryCode + "-", StringComparison.OrdinalIgnoreCase))));
+        if (!regionCache.TryGetValue(countryCode, out var regions))
+        {
+            regions = new ZoneIndex<Feature>(Polygons(world.StatesProvinces.Where(feature =>
+                Text(feature, "iso2").StartsWith(countryCode + "-", StringComparison.OrdinalIgnoreCase))));
+            regionCache.Add(countryCode, regions);
+        }
         var matches = regions.Find(latitude, longitude)
             .Distinct()
             .Select(feature => (Feature: feature, Level: AdminLevel(feature)))
