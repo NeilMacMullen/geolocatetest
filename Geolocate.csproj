@@ -12,4 +12,8 @@
     <PackageReference Include="geohash-dotnet" Version="4.0.0" />
     <PackageReference Include="MapBundle.World" Version="1.1.0" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="data/geography.geojson" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="data/continental-countries.geojson.gz" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
 using GeoConvert;
 using Geohash;
 using MapBundle;
@@ -11,6 +12,15 @@ try
 {
     var world = Maps.Open().Load("World");
     var countries = new ZoneIndex<Feature>(Polygons(world.Borders));
+    var geography = GeoConverter.Read(Path.Combine(AppContext.BaseDirectory, "data", "geography.geojson")).ToList();
+    var continents = new ZoneIndex<Feature>(Polygons(geography.Where(feature => Text(feature, "kind") == "continent")));
+    var waters = new ZoneIndex<Feature>(Polygons(geography.Where(feature => Text(feature, "kind") == "water")));
+    var islandContinents = new Lazy<ZoneIndex<Feature>>(() =>
+    {
+        using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "data", "continental-countries.geojson.gz"));
+        using var decompressed = new GZipStream(file, CompressionMode.Decompress);
+        return new ZoneIndex<Feature>(Polygons(GeoConverter.Read(decompressed, GeoFormat.GeoJson)));
+    });
     // MapBundle re-reads a layer on every property access, so load each one only once.
     var cities = world.Cities
         .Where(feature => feature.Geometry is GeoConvert.Point && Text(feature, "name").Length > 0)
@@ -41,15 +51,23 @@ try
         }
 
         var stopwatch = Stopwatch.StartNew();
+        var continent = continents.Find(latitude, longitude).FirstOrDefault()
+            ?? islandContinents.Value.Find(latitude, longitude).FirstOrDefault();
+        var water = continent is null ? waters.Find(latitude, longitude).FirstOrDefault() : null;
+        var geographyElapsed = stopwatch.Elapsed;
         var country = countries.Find(latitude, longitude).FirstOrDefault();
-        var countryElapsed = stopwatch.Elapsed;
+        var countryEnd = stopwatch.Elapsed;
+        var geographyResult = continent is not null
+            ? $"Continent: {Text(continent, "name")}"
+            : water is not null ? $"Water: {Text(water, "name")}" : "Continent or water: not found";
         if (country is null)
         {
             stopwatch.Stop();
+            Console.WriteLine(geographyResult);
             Console.WriteLine("Country: not found");
             Console.WriteLine("Regions: not found");
             Console.WriteLine("Nearest city: not found");
-            PrintElapsed(stopwatch.Elapsed, countryElapsed, null, null);
+            PrintElapsed(stopwatch.Elapsed, geographyElapsed, countryEnd - geographyElapsed, null, null);
             continue;
         }
 
@@ -89,6 +107,7 @@ try
             : CompassDirection(((GeoConvert.Point)city.Feature.Geometry!).Coordinate, latitude, longitude);
         stopwatch.Stop();
 
+        Console.WriteLine(geographyResult);
         Console.WriteLine($"Country: {Text(country, "name")}");
         if (matches.Count == 0)
             Console.WriteLine("Regions: not found");
@@ -101,7 +120,7 @@ try
         Console.WriteLine(city.Feature is null
             ? "Nearest city: not found"
             : $"Nearest city: {Text(city.Feature, "name")} ({city.Distance:F1} km {direction} of city)");
-        PrintElapsed(stopwatch.Elapsed, countryElapsed, regionEnd - countryElapsed, stopwatch.Elapsed - regionEnd);
+        PrintElapsed(stopwatch.Elapsed, geographyElapsed, countryEnd - geographyElapsed, regionEnd - countryEnd, stopwatch.Elapsed - regionEnd);
     }
 
     return 0;
@@ -115,12 +134,13 @@ catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or M
 static string Text(Feature feature, string key) =>
     feature.Properties.TryGetValue(key, out var value) ? value?.ToString() ?? "" : "";
 
-static void PrintElapsed(TimeSpan total, TimeSpan country, TimeSpan? regions, TimeSpan? city)
+static void PrintElapsed(TimeSpan total, TimeSpan geography, TimeSpan country, TimeSpan? regions, TimeSpan? city)
 {
     static string Format(TimeSpan elapsed) =>
         $"{elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms";
 
     Console.WriteLine($"Lookup time: {Format(total)}");
+    Console.WriteLine($"  Geography lookup: {Format(geography)}");
     Console.WriteLine($"  Country lookup: {Format(country)}");
     Console.WriteLine($"  Region lookup: {(regions is { } regionTime ? Format(regionTime) : "skipped")}");
     Console.WriteLine($"  City lookup: {(city is { } cityTime ? Format(cityTime) : "skipped")}");
