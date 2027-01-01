@@ -23,4 +23,19 @@ do
     fi
 done
 
+for stage in 'Country' 'Region' 'City'; do
+    expected_count=4
+    [[ $stage == 'Country' ]] && expected_count=5
+    count=$(grep -Ec "^  $stage lookup: [0-9]+\\.[0-9] ms$" <<<"$output" || true)
+    if [[ $count -ne $expected_count ]]; then
+        printf 'Expected %s timed %s lookups, got %s\n%s\n' "$expected_count" "$stage" "$count" "$output" >&2
+        exit 1
+    fi
+done
+
+if [[ $output != *$'  Region lookup: skipped\n  City lookup: skipped'* ]]; then
+    printf 'Expected skipped region and city timings when no country is found:\n%s\n' "$output" >&2
+    exit 1
+fi
+
 echo "Lookup checks passed."

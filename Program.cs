@@ -42,13 +42,14 @@ try
 
         var stopwatch = Stopwatch.StartNew();
         var country = countries.Find(latitude, longitude).FirstOrDefault();
+        var countryElapsed = stopwatch.Elapsed;
         if (country is null)
         {
             stopwatch.Stop();
             Console.WriteLine("Country: not found");
             Console.WriteLine("Regions: not found");
             Console.WriteLine("Nearest city: not found");
-            PrintElapsed(stopwatch);
+            PrintElapsed(stopwatch.Elapsed, countryElapsed, null, null);
             continue;
         }
 
@@ -65,6 +66,7 @@ try
             .OrderByDescending(match => match.Level)
             .ToList();
         var region = matches.FirstOrDefault().Feature;
+        var regionEnd = stopwatch.Elapsed;
         if (!cityCache.TryGetValue(country, out var nearbyCities))
         {
             nearbyCities = new ZoneIndex<Feature>(cities
@@ -99,7 +101,7 @@ try
         Console.WriteLine(city.Feature is null
             ? "Nearest city: not found"
             : $"Nearest city: {Text(city.Feature, "name")} ({city.Distance:F1} km {direction} of city)");
-        PrintElapsed(stopwatch);
+        PrintElapsed(stopwatch.Elapsed, countryElapsed, regionEnd - countryElapsed, stopwatch.Elapsed - regionEnd);
     }
 
     return 0;
@@ -113,8 +115,16 @@ catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or M
 static string Text(Feature feature, string key) =>
     feature.Properties.TryGetValue(key, out var value) ? value?.ToString() ?? "" : "";
 
-static void PrintElapsed(Stopwatch stopwatch) =>
-    Console.WriteLine($"Lookup time: {stopwatch.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms");
+static void PrintElapsed(TimeSpan total, TimeSpan country, TimeSpan? regions, TimeSpan? city)
+{
+    static string Format(TimeSpan elapsed) =>
+        $"{elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms";
+
+    Console.WriteLine($"Lookup time: {Format(total)}");
+    Console.WriteLine($"  Country lookup: {Format(country)}");
+    Console.WriteLine($"  Region lookup: {(regions is { } regionTime ? Format(regionTime) : "skipped")}");
+    Console.WriteLine($"  City lookup: {(city is { } cityTime ? Format(cityTime) : "skipped")}");
+}
 
 // Initial great-circle bearing from the city to the location, as one of 8 compass points.
 static string CompassDirection(Position from, double latitude, double longitude)
