@@ -28,8 +28,11 @@ lies in the same country and the highest-level matching region. Otherwise, it
 reports no city. The distance is followed by the compass direction (N, NE, E,
 SE, S, SW, W or NW) from the city to the entered coordinate; for example,
 `2.4 km SW of city` means the coordinate is south-west of the city. The time
-taken by each lookup is also shown. The dataset is offline and is copied
-alongside the built app.
+taken by each lookup is shown in total and separately for the country, region,
+and city stages. Region and city stages are skipped when no country is found.
+Stage timings include any first-use loading and index construction, so initial
+lookups can take longer than subsequent lookups. The dataset is offline and is
+copied alongside the built app.
 
 ## Data attribution and package exemption
 
